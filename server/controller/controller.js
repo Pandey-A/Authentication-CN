@@ -121,7 +121,7 @@ async function sendEmailVerificationMail(user) {
           <tr>
             <td style="padding-top:20px; font-size:12px; color:#999; text-align:center;">
               <p>If you didn\'t create an account, you can safely ignore this email.</p>
-              <p>© 2026 ElevateTrust AI</p>
+              <p>© 2026 Secure Auth Lab</p>
             </td>
           </tr>
         </table>
@@ -136,7 +136,7 @@ async function sendEmailVerificationMail(user) {
   await transporter.sendMail({
     from: EMAIL_FROM,
     to: user.email,
-    subject: 'Verify Your Email - ElevateTrust AI',
+    subject: 'Verify Your Email - Secure Auth Lab',
     text: `Hello ${displayName}, verify your account using this link: ${verifyUrl}`,
     html: verifyEmailHtml,
   });

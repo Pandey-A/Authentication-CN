@@ -13,7 +13,7 @@ export default function ShortVerifyEmailPage() {
 
   const [status, setStatus] = useState('pending');
   const [message, setMessage] = useState('Verifying your email. Please wait...');
-  const [redirectIn, setRedirectIn] = useState(3);
+  const [redirectIn, setRedirectIn] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,6 +28,7 @@ export default function ShortVerifyEmailPage() {
       try {
         const res = await api.post('/auth/verify-email', { token });
         if (cancelled) return;
+        setRedirectIn(3);
         setStatus('success');
         setMessage(res.data?.message || 'Email verified successfully.');
       } catch (err) {
@@ -47,7 +48,6 @@ export default function ShortVerifyEmailPage() {
   useEffect(() => {
     if (status !== 'success') return undefined;
 
-    setRedirectIn(3);
     const intervalId = setInterval(() => {
       setRedirectIn((prev) => {
         if (prev <= 1) {

@@ -8,7 +8,7 @@ const { createRateLimiter, singleInFlightGuard } = require('../middleware/securi
 
 const VIDEO_ANALYSIS_BASE = process.env.VIDEO_ANALYSIS_BASE || 'http://127.0.0.1:5006';
 const AUDIO_ANALYSIS_BASE = process.env.AUDIO_ANALYSIS_BASE || 'http://127.0.0.1:5000';
-const URL_ANALYSIS_BASE = process.env.DEEPFAKE_ANALYSIS_BASE || 'http://127.0.0.1:5002';
+const URL_ANALYSIS_BASE = process.env.URL_ANALYSIS_BASE || 'http://127.0.0.1:5002';
 
 const analysisBurstLimiter = createRateLimiter({
   windowMs: 60 * 1000,
@@ -259,7 +259,7 @@ router.post('/analysis/url', authMiddleware, userOnly, analysisBurstLimiter, sin
     serviceType: 'url_paste',
     pastedUrl: req.body?.url || null,
   };
-  return proxyJsonRequest(req, res, `${URL_ANALYSIS_BASE}/deepfake-check`, req.analysisQuota);
+  return proxyJsonRequest(req, res, `${URL_ANALYSIS_BASE}/url-check`, req.analysisQuota);
 });
 
 module.exports = router;

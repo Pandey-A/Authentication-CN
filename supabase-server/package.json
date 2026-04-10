@@ -1,7 +1,7 @@
 {
   "name": "supabase-server",
   "version": "1.0.0",
-  "description": "ElevateTrust AI — Express API backed by Supabase (Postgres + Auth)",
+  "description": "Secure Auth Lab — Express API backed by Supabase (Postgres + Auth)",
   "license": "ISC",
   "type": "commonjs",
   "main": "server.js",

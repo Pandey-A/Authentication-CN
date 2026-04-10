@@ -2,8 +2,8 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 
 export const metadata = {
-  title: "Deepfake Detection | ElevateTrust.AI",
-  description: "Advanced AI-assisted verifier that detects facial inconsistencies, lip-sync drift, and audio manipulation with confidence.",
+  title: "Authentication Demo | Secure Auth Lab",
+  description: "A clean authentication demo with register, login, verification, password reset, and role-aware access.",
 };
 
 export default function RootLayout({ children }) {

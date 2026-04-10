@@ -2,14 +2,34 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { Hono } from "https://deno.land/x/hono@v3.11.7/mod.ts";
 import { cors } from "https://deno.land/x/hono@v3.11.7/middleware.ts";
+import { getCookie, setCookie, deleteCookie } from "https://deno.land/x/hono@v3.11.7/helper/cookie/index.ts";
 
-// Initialize Hono
+/**
+ * Supabase Edge Function: API
+ * 
+ * This function serves as the unified backend for authentication workflows.
+ * It handles Registration, Email Verification, Password Recovery, and Admin RBAC.
+ */
+
 const app = new Hono();
 
-// CORS config
-app.use("*", cors());
+const FRONTEND_URL = Deno.env.get("FRONTEND_URL") ?? "*";
+const COOKIE_NAME = "sb-access-token";
+const IS_LOCAL_FRONTEND = FRONTEND_URL.includes("localhost");
 
-// Initialize Supabase Admin Client (using service role for privileged tasks)
+// CORS config
+app.use("*", cors({
+  origin: FRONTEND_URL,
+  allowMethods: ["GET", "POST", "OPTIONS"],
+  allowHeaders: ["Content-Type", "Authorization"],
+  credentials: true,
+}));
+
+// Health check
+app.get("/", (c) => c.json({ status: "alive", message: "Secure Auth Lab API is running" }));
+app.get("/health", (c) => c.json({ status: "ok" }));
+
+// Initialize Supabase Admin Client
 const supabaseAdmin = createClient(
   Deno.env.get("SUPABASE_URL") ?? "",
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
@@ -18,14 +38,31 @@ const supabaseAdmin = createClient(
 
 // ── Helpers ───────────────────────────────────────────────────
 
+function buildUsagePayload(profile: any) {
+  const analysisRequestLimit = Number(profile.analysis_request_limit || 5);
+  const analysisRequestsUsed = Number(profile.analysis_requests_used || 0);
+  const remainingAnalysisRequests = Math.max(analysisRequestLimit - analysisRequestsUsed, 0);
+  return {
+    analysisRequestsUsed,
+    analysisRequestLimit,
+    remainingAnalysisRequests,
+    upgradeRequired: remainingAnalysisRequests === 0,
+  };
+}
+
+function getAccessToken(c: any) {
+  const header = c.req.header("Authorization");
+  if (header?.startsWith("Bearer ")) {
+    return header.replace("Bearer ", "").trim();
+  }
+  return getCookie(c, COOKIE_NAME) ?? "";
+}
+
 function generateOTP() {
   return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 async function sendEmail(to: string, subject: string, html: string) {
-  const SMTP_HOST = Deno.env.get("SMTP_HOST") || "smtp.resend.com";
-  const SMTP_PORT = Deno.env.get("SMTP_PORT") || "587";
-  const SMTP_USER = Deno.env.get("SMTP_USER") || "resend";
   const SMTP_PASS = Deno.env.get("SMTP_PASS");
   const EMAIL_FROM = Deno.env.get("EMAIL_FROM");
 
@@ -34,9 +71,6 @@ async function sendEmail(to: string, subject: string, html: string) {
     return;
   }
 
-  // Use Resend API or SMTP? 
-  // For Edge Functions, using Resend's REST API is MUCH easier than raw SMTP.
-  // I'll use the Resend API if SMTP_PASS starts with 're_', else fallback.
   if (SMTP_PASS.startsWith("re_")) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -53,18 +87,16 @@ async function sendEmail(to: string, subject: string, html: string) {
     });
     if (!res.ok) console.error("Resend API error", await res.text());
   } else {
-    // Basic Deno SMTP implementation or just log it
     console.log(`[STUB] Sending email to ${to}: ${subject}`);
   }
 }
 
 // ── Auth Endpoints ─────────────────────────────────────────────
 
-app.post("/register", async (c) => {
+app.post("/auth/register", async (c) => {
   const { userName, email, password, role = "user" } = await c.req.json();
   const normalizedEmail = email.trim().toLowerCase();
 
-  // Create auth user
   const { data: authData, error: signUpError } = await supabaseAdmin.auth.admin.createUser({
     email: normalizedEmail,
     password,
@@ -75,7 +107,6 @@ app.post("/register", async (c) => {
 
   const authUserId = authData.user.id;
 
-  // Insert profile
   const { data: profile, error: profileError } = await supabaseAdmin
     .from("profiles")
     .insert({
@@ -93,7 +124,6 @@ app.post("/register", async (c) => {
     return c.json({ success: false, message: "Profile creation failed" }, 500);
   }
 
-  // Send verification email
   const verificationToken = crypto.randomUUID().replace(/-/g, "");
   const expiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
@@ -108,14 +138,14 @@ app.post("/register", async (c) => {
   const verifyUrl = `${Deno.env.get("FRONTEND_URL")}/v/${verificationToken}`;
   await sendEmail(
     normalizedEmail,
-    "Verify Your Email - ElevateTrust AI",
+    "Verify Your Email - Secure Auth Lab",
     `<p>Hello ${userName || "User"},</p><p>Please verify your email: <a href="${verifyUrl}">${verifyUrl}</a></p>`
   );
 
   return c.json({ success: true, message: "Registered. Please verify email.", user: profile }, 201);
 });
 
-app.post("/verify-email", async (c) => {
+app.post("/auth/verify-email", async (c) => {
   const { token } = await c.req.json();
   const { data, error } = await supabaseAdmin
     .from("profiles")
@@ -129,7 +159,7 @@ app.post("/verify-email", async (c) => {
   return c.json({ success: true, message: "Email verified" });
 });
 
-app.post("/forgot-password", async (c) => {
+app.post("/auth/forgot-password", async (c) => {
   const { email } = await c.req.json();
   const normalizedEmail = email.toLowerCase();
   const otp = generateOTP();
@@ -149,11 +179,10 @@ app.post("/forgot-password", async (c) => {
       `<p>Your code is: <strong>${otp}</strong></p>`
     );
   }
-
   return c.json({ success: true, message: "If account exists, OTP sent." });
 });
 
-app.post("/verify-otp", async (c) => {
+app.post("/auth/verify-otp", async (c) => {
   const { email, otp } = await c.req.json();
   const { data: user } = await supabaseAdmin
     .from("profiles")
@@ -174,7 +203,7 @@ app.post("/verify-otp", async (c) => {
   return c.json({ success: true, resetToken });
 });
 
-app.post("/reset-password", async (c) => {
+app.post("/auth/reset-password", async (c) => {
   const { email, resetToken, newPassword } = await c.req.json();
   const { data: user } = await supabaseAdmin
     .from("profiles")
@@ -196,13 +225,140 @@ app.post("/reset-password", async (c) => {
   return c.json({ success: true, message: "Password updated" });
 });
 
+app.post("/auth/login", async (c) => {
+  const { email, password } = await c.req.json();
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+
+  const { data: profile, error: profileError } = await supabaseAdmin
+    .from("profiles")
+    .select("*")
+    .eq("email", normalizedEmail)
+    .maybeSingle();
+
+  if (profileError || !profile) {
+    return c.json({ success: false, message: "User doesn't exist" }, 401);
+  }
+
+  if (!profile.is_email_verified) {
+    return c.json({
+      success: false,
+      code: "EMAIL_NOT_VERIFIED",
+      message: "Please verify your email before logging in.",
+    }, 403);
+  }
+
+  if (profile.is_blocked) {
+    const now = Date.now();
+    if (profile.blocked_until && new Date(profile.blocked_until).getTime() > now) {
+      return c.json({
+        success: false,
+        message: `Account is blocked until ${new Date(profile.blocked_until).toLocaleString()}`,
+        blockedUntil: profile.blocked_until,
+      }, 403);
+    }
+
+    if (profile.blocked_until) {
+      await supabaseAdmin
+        .from("profiles")
+        .update({ is_blocked: false, blocked_until: null })
+        .eq("id", profile.id);
+    } else {
+      return c.json({ success: false, message: "Account is blocked (indefinite)", blockedUntil: null }, 403);
+    }
+  }
+
+  const { data: signInData, error: signInError } = await supabaseAdmin.auth.signInWithPassword({
+    email: normalizedEmail,
+    password,
+  });
+
+  if (signInError || !signInData.session?.access_token) {
+    return c.json({ success: false, message: "Incorrect password" }, 401);
+  }
+
+  setCookie(c, COOKIE_NAME, signInData.session.access_token, {
+    httpOnly: true,
+    secure: !IS_LOCAL_FRONTEND,
+    sameSite: IS_LOCAL_FRONTEND ? "Lax" : "None",
+    path: "/",
+    maxAge: 2 * 60 * 60,
+  });
+
+  return c.json({
+    success: true,
+    message: "Logged in successfully",
+    user: {
+      id: profile.id,
+      email: profile.email,
+      role: profile.role,
+      userName: profile.user_name,
+      isEmailVerified: !!profile.is_email_verified,
+      isBlocked: !!profile.is_blocked,
+      blockedUntil: profile.blocked_until || null,
+      ...buildUsagePayload(profile),
+    },
+  });
+});
+
+app.post("/auth/logout", async (c) => {
+  const token = getAccessToken(c);
+  if (token) {
+    try {
+      const userClient = createClient(
+        Deno.env.get("SUPABASE_URL") ?? "",
+        Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+        {
+          global: { headers: { Authorization: `Bearer ${token}` } },
+          auth: { autoRefreshToken: false, persistSession: false },
+        }
+      );
+      await userClient.auth.signOut();
+    } catch (_err) {
+      // Non-fatal: always clear cookie.
+    }
+  }
+
+  deleteCookie(c, COOKIE_NAME, { path: "/" });
+  return c.json({ success: true, message: "Logged out" });
+});
+
+app.get("/auth/check-auth", async (c) => {
+  const token = getAccessToken(c);
+  if (!token) return c.json({ success: false, message: "Unauthorised" }, 401);
+
+  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+  if (error || !user) return c.json({ success: false, message: "Unauthorised" }, 401);
+
+  const { data: profile, error: profileError } = await supabaseAdmin
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) return c.json({ success: false, message: "Unauthorised" }, 401);
+
+  return c.json({
+    success: true,
+    user: {
+      id: profile.id,
+      email: profile.email,
+      role: profile.role,
+      userName: profile.user_name,
+      isEmailVerified: !!profile.is_email_verified,
+      isBlocked: !!profile.is_blocked,
+      blockedUntil: profile.blocked_until || null,
+      ...buildUsagePayload(profile),
+    },
+  });
+});
+
 // ── Admin Endpoints (RBAC) ─────────────────────────────────────
 
 async function isAdmin(c: any, next: any) {
-  const authHeader = c.req.header("Authorization");
-  if (!authHeader) return c.json({ message: "Unauthorized" }, 401);
+  const token = getAccessToken(c);
+  if (!token) return c.json({ message: "Unauthorized" }, 401);
 
-  const { data: { user }, error } = await supabaseAdmin.auth.getUser(authHeader.replace("Bearer ", ""));
+  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
   if (error || !user) return c.json({ message: "Unauthorized" }, 401);
 
   const { data: profile } = await supabaseAdmin
@@ -232,7 +388,6 @@ app.get("/admin/users", isAdmin, async (c) => {
     .in("user_id", userIds)
     .order("created_at", { ascending: false });
 
-  // Simple aggregation for the list view
   const usersWithUsage = users.map((u) => {
     const logs = (usageLogs || []).filter(l => l.user_id === u.id);
     return {
@@ -293,14 +448,10 @@ app.post("/admin/block/:id", isAdmin, async (c) => {
   const { minutes } = await c.req.json();
   const blockedUntil = (minutes && minutes > 0) 
     ? new Date(Date.now() + minutes * 60000).toISOString()
-    : null; // null for indefinite block or similar? 
-    // In old Express, toggleBlock(userId, true) sent {}, so minutes was undefined.
-    // Default to 1 year if not provided for generic block?
-  
-  const finalBlockedUntil = blockedUntil || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 
-  await supabaseAdmin.from("profiles").update({ is_blocked: true, blocked_until: finalBlockedUntil }).eq("id", id);
-  return c.json({ success: true, blockedUntil: finalBlockedUntil });
+  await supabaseAdmin.from("profiles").update({ is_blocked: true, blocked_until: blockedUntil }).eq("id", id);
+  return c.json({ success: true, blockedUntil });
 });
 
 app.post("/admin/unblock/:id", isAdmin, async (c) => {
@@ -318,71 +469,7 @@ app.post("/admin/role/:id", isAdmin, async (c) => {
   return c.json({ success: true });
 });
 
-// ── Analysis Endpoints ──────────────────────────────────────────
-
-app.post("/upload/:type", async (c) => {
-  const type = c.req.param("type"); // video, image, prebuilt, etc.
-  const authHeader = c.req.header("Authorization");
-  if (!authHeader) return c.json({ message: "Unauthorized" }, 401);
-
-  // Get user session
-  const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(authHeader.replace("Bearer ", ""));
-  if (authError || !user) return c.json({ message: "Unauthorized" }, 401);
-
-  // 1. Consume Quota via RPC
-  const { data: quotaRes, error: quotaErr } = await supabaseAdmin.rpc("consume_analysis_quota", {
-    p_user_id: user.id
-  });
-
-  if (quotaErr) return c.json({ message: "Quota system error" }, 500);
-  if (!quotaRes?.success) {
-    return c.json({
-      success: false,
-      code: "ANALYSIS_LIMIT_REACHED",
-      message: "Monthly quota reached.",
-      ...quotaRes
-    }, 403);
-  }
-
-  // 2. Proxy to Analysis Service
-  const baseUrl = Deno.env.get("VIDEO_ANALYSIS_BASE") || "http://103.22.140.216:5009";
-  const proxyUrl = `${baseUrl}/predict/${type}`;
-
-  const contentType = c.req.header("Content-Type") || "";
-  const body = await c.req.blob(); // Get raw body for streaming
-
-  try {
-    const response = await fetch(proxyUrl, {
-      method: "POST",
-      headers: { "Content-Type": contentType },
-      body: body
-    });
-
-    const result = await response.json();
-
-    // 3. Log Usage
-    await supabaseAdmin.from("usage_logs").insert({
-      user_id: user.id,
-      media_type: type,
-      verdict: result.prediction || result.verdict || "unknown",
-      raw_response: result
-    });
-
-    return c.json({
-      ...result,
-      quota: {
-        analysisRequestsUsed: quotaRes.used,
-        analysisRequestLimit: quotaRes.limit,
-        remainingAnalysisRequests: quotaRes.limit - quotaRes.used,
-      }
-    });
-
-  } catch (err) {
-    // Rollback quota on failure
-    await supabaseAdmin.rpc("rollback_analysis_quota", { p_user_id: user.id });
-    return c.json({ success: false, message: "Analysis service unavailable" }, 502);
-  }
-});
-
 // Start Deno server
-serve(app.fetch);
+serve(async (req) => {
+  return await app.fetch(req);
+});

@@ -95,14 +95,14 @@ async function sendPasswordResetNotice(email, userName) {
     await getTransporter().sendMail({
       from: EMAIL_FROM,
       to: email,
-      subject: 'Action Required: Reset Your ElevateTrust AI Password',
-      text: `Hello ${userName || 'there'},\n\nWe have upgraded our platform. As part of this upgrade, you need to reset your password before logging in again.\n\nPlease visit ${FRONTEND_URL}/forgot-password to reset your password.\n\nYour email and all account data have been preserved.\n\n© 2026 ElevateTrust AI`,
+      subject: 'Action Required: Reset Your Secure Auth Lab Password',
+      text: `Hello ${userName || 'there'},\n\nWe have upgraded our platform. As part of this upgrade, you need to reset your password before logging in again.\n\nPlease visit ${FRONTEND_URL}/forgot-password to reset your password.\n\nYour email and all account data have been preserved.\n\n© 2026 Secure Auth Lab`,
       html: `
         <p>Hello <strong>${userName || 'there'}</strong>,</p>
         <p>We have upgraded our platform. As part of this upgrade, you need to <strong>reset your password</strong> before logging in again.</p>
         <p><a href="${FRONTEND_URL}/forgot-password" style="background:#4f46e5;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">Reset My Password</a></p>
         <p>Your email and all account data have been preserved.</p>
-        <p>© 2026 ElevateTrust AI</p>
+        <p>© 2026 Secure Auth Lab</p>
       `,
     });
   } catch (e) {

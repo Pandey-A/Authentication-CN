@@ -43,15 +43,15 @@ export default function Register() {
       <div className="login-container">
         <div className="login-brand-side">
           <div className="brand-content">
-            <span className="system-tag">New Registry</span>
-            <h1>Join the Force</h1>
+            <span className="system-tag">New Account</span>
+            <h1>Create your account</h1>
             <p>
-              Start your journey in securing digital truth. Our <span className="text-highlight">Forensic Engine</span> awaits your first scan.
+              Register to test end-to-end authentication with verification, login, and recovery.
             </p>
             <div className="auth-stat">
               <div className="stat-item">
-                <span className="stat-value">256-bit</span>
-                <span className="stat-label">Encryption</span>
+                <span className="stat-value">6 steps</span>
+                <span className="stat-label">Complete auth flow</span>
               </div>
             </div>
           </div>
@@ -61,7 +61,7 @@ export default function Register() {
           <div className="glass-login-card">
             <div className="card-header">
               <h2>Register</h2>
-              <p>Initialize your investigator profile</p>
+              <p>Set up credentials for this demo environment</p>
             </div>
 
             <form onSubmit={handleSubmit} className="auth-form">
@@ -105,7 +105,7 @@ export default function Register() {
             </form>
 
             <div className="card-footer">
-              <p>Already an investigator? <Link href="/login" className="text-link">Login Here</Link></p>
+              <p>Already have an account? <Link href="/login" className="text-link">Login Here</Link></p>
             </div>
           </div>
         </div>

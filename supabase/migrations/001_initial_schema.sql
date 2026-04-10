@@ -1,6 +1,6 @@
 -- ============================================================
 -- 001_initial_schema.sql
--- Supabase migration: ElevateTrust AI deepfake platform
+-- Supabase migration: Secure Auth Lab platform
 -- Equivalent to MongoDB User + UsageLog models
 -- ============================================================
 

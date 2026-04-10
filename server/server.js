@@ -7,7 +7,6 @@ const helmet = require('helmet');
 require('dotenv').config();
 const auth = require("./routers/auth-route");
 const adminRoute = require('./routers/admin')
-const uploadRoute = require('./routers/upload');
 const { createRateLimiter } = require('./middleware/security');
 
 const app = express();
@@ -56,13 +55,6 @@ const authLimiter = createRateLimiter({
   message: 'Too many authentication attempts. Please try again later.',
 });
 
-const analysisApiLimiter = createRateLimiter({
-  windowMs: 60 * 1000,
-  max: 30,
-  prefix: 'analysis-api',
-  message: 'Too many analysis requests. Please wait and retry.',
-});
-
 // CORS: allow frontend origins and credentials
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:5173')
   .split(',')
@@ -77,7 +69,6 @@ app.use(cors({
 app.use('/api', globalLimiter);
 app.use('/api/auth', authLimiter, auth);
 app.use('/api/admin', adminRoute)
-app.use('/api', analysisApiLimiter, uploadRoute)
 
 // example protected admin route
 app.get('/api/admin/data', require('./middleware/auth').authMiddleware, require('./middleware/auth').adminOnly, (req, res) => {

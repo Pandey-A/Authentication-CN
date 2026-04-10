@@ -40,10 +40,10 @@ function LoginContent() {
       <div className="login-container">
         <div className="login-brand-side">
           <div className="brand-content">
-            <span className="system-tag">Secure Gateway</span>
-            <h1>Welcome Back</h1>
+            <span className="system-tag">Secure Access</span>
+            <h1>Welcome back</h1>
             <p>
-              Resume your investigation. Our <span className="text-highlight">AI Matrix</span> is ready to verify your media.
+              Sign in to continue testing authentication flows, protected routes, and session behavior.
             </p>
           </div>
         </div>
@@ -83,7 +83,7 @@ function LoginContent() {
               </div>
 
               <button className="login-submit-btn" type="submit">
-                <span>Login to Dashboard</span>
+                <span>Login to Playground</span>
                 <FiLogIn />
               </button>
             </form>
